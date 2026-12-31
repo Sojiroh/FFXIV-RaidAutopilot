@@ -1,0 +1,18 @@
+{
+    "Author": "Sojiroh",
+    "Name": "Raid Autopilot",
+    "InternalName": "RaidAutopilot",
+    "Punchline": "Normal raids, queued and cleared for you.",
+    "Description": "Queues for normal raids through the Duty Finder and plays them as DPS, healer or tank: the daily Normal Raids roulette, a weekly clear of the newest tier, tomestones up to the cap, or up to five duties of your choice. Requires Boss Mod for the fight and MappingTheRealm for walking; Wrath Combo can play the rotation instead.",
+    "ApplicableVersion": "any",
+    "RepoUrl": "https://github.com/Sojiroh/FFXIV-RaidAutopilot",
+    "IconUrl": "https://raw.githubusercontent.com/Sojiroh/FFXIV-RaidAutopilot/master/RaidAutopilot/Images/Icon.png",
+    "Tags": [
+        "Raid",
+        "Normal Raid",
+        "Duty Finder",
+        "Roulette",
+        "Tomestones",
+        "Automation"
+    ]
+}

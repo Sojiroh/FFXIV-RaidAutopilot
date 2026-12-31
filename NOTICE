@@ -1,0 +1,32 @@
+FFXIV-RaidAutopilot
+Copyright (c) 2026 Sojiroh
+
+This project is licensed under the GNU Affero General Public License v3.0
+or later. See the LICENSE.md file for the full license text.
+
+Redistributions and derivative works must preserve existing copyright
+notices and license information as required by the AGPL.
+
+The interface (RaidAutopilot/Windows: shell, components, styling, fonts) is
+adapted from Auto PVP Series Grind, Copyright (c) 2026 Xeldar Alz, licensed
+under the AGPL v3.0 with additional terms under section 7(b) and 7(c) that
+require this credit in the README and on the About screen:
+
+    Based on Auto PVP Series Grind by XeldarAlz
+    https://github.com/XeldarAlz/FFXIV-AutoPVPSeriesGrind
+
+Raid Autopilot is a different plugin with its own name, internal name and
+icon; it is not written, maintained or endorsed by the original author.
+
+Third-party work this project builds on:
+
+- Noto Sans (SIL Open Font License 1.1), see RaidAutopilot/Fonts.
+- ECommons by NightmareXIV (MIT), included as a git submodule.
+- Boss Mod by veyn and xan (BSD-3-Clause) is driven at runtime through its
+  IPC; the fight preset is composed from Boss Mod's own default presets and
+  none of its code or data is included here.
+- The byte signature of the game's loot roll function is the one LazyLoot
+  (PunishXIV, GPL-3.0) scans for.
+
+FINAL FANTASY XIV is a registered trademark of Square Enix Holdings Co., Ltd.
+This project is not affiliated with or endorsed by Square Enix.
