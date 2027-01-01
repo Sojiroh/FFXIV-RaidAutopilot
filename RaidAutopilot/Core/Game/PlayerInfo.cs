@@ -36,23 +36,23 @@ internal static unsafe class PlayerInfo
     public static bool HasStatus(uint statusId) => Self is { } self && self.StatusList.Any(status => status.StatusId == statusId);
 
     // Null when the Duty Finder would accept this character for the duty.
-    public static string? CannotEnter(RaidDuty duty)
+    public static LocText? CannotEnter(RaidDuty duty)
     {
         if (Self is not { } self)
         {
-            return "Character not loaded";
+            return L.Entry.CharacterNotLoaded;
         }
 
         if (!UIState.IsInstanceContentUnlocked(duty.InstanceContentId))
         {
-            return "Not unlocked";
+            return L.Entry.NotUnlocked;
         }
 
         if (self.Level < duty.Level)
         {
-            return $"Needs level {duty.Level}";
+            return new LocText(L.Entry.NeedsLevel, duty.Level);
         }
 
-        return ItemLevel < duty.ItemLevel ? $"Needs item level {duty.ItemLevel}" : null;
+        return ItemLevel < duty.ItemLevel ? new LocText(L.Entry.NeedsItemLevel, duty.ItemLevel) : null;
     }
 }

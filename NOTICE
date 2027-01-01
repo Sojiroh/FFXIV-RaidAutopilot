@@ -7,8 +7,8 @@ or later. See the LICENSE.md file for the full license text.
 Redistributions and derivative works must preserve existing copyright
 notices and license information as required by the AGPL.
 
-The interface (RaidAutopilot/Windows: shell, components, styling, fonts) is
-adapted from Auto PVP Series Grind, Copyright (c) 2026 Xeldar Alz, licensed
+The interface (the AutopilotUI submodule: shell, components, styling, fonts)
+is adapted from Auto PVP Series Grind, Copyright (c) 2026 Xeldar Alz, licensed
 under the AGPL v3.0 with additional terms under section 7(b) and 7(c) that
 require this credit in the README and on the About screen:
 
@@ -20,7 +20,7 @@ icon; it is not written, maintained or endorsed by the original author.
 
 Third-party work this project builds on:
 
-- Noto Sans (SIL Open Font License 1.1), see RaidAutopilot/Fonts.
+- Noto Sans (SIL Open Font License 1.1), see AutopilotUI/AutopilotUI/Fonts.
 - ECommons by NightmareXIV (MIT), included as a git submodule.
 - Boss Mod by veyn and xan (BSD-3-Clause) is driven at runtime through its
   IPC; the fight preset is composed from Boss Mod's own default presets and

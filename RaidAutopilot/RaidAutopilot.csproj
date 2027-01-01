@@ -18,7 +18,7 @@
     <Content Include="Images\Icon.png" Condition="Exists('Images\Icon.png')">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </Content>
-    <Content Include="Fonts\*.ttf;Fonts\*.txt">
+    <Content Include="Localization\*.json">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </Content>
   </ItemGroup>
@@ -27,11 +27,17 @@
     <ProjectReference Include="..\ECommons\ECommons\ECommons.csproj">
       <Private>true</Private>
     </ProjectReference>
+    <!-- The window: shell, components, fonts, Log and About pages. -->
+    <ProjectReference Include="..\AutopilotUI\AutopilotUI\AutopilotUI.csproj">
+      <Private>true</Private>
+    </ProjectReference>
   </ItemGroup>
 
   <ItemGroup>
     <Using Include="System" />
     <Using Include="System.Collections.Generic" />
     <Using Include="System.Linq" />
+    <Using Include="AutopilotUI" />
+    <Using Include="RaidAutopilot.Core.Localization" />
   </ItemGroup>
 </Project>

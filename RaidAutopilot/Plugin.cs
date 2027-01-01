@@ -1,16 +1,20 @@
+using AutopilotUI.Pages;
+using AutopilotUI.Shell;
 using Dalamud.Game.Command;
+using Dalamud.Interface;
 using Dalamud.Interface.Windowing;
 using Dalamud.IoC;
 using Dalamud.Plugin;
 using Dalamud.Plugin.Services;
 using ECommons;
 using ECommons.DalamudServices;
-using RaidAutopilot.Core;
 using RaidAutopilot.Core.Combat;
+using RaidAutopilot.Core.Duties;
+using RaidAutopilot.Core.Game;
 using RaidAutopilot.Core.Ipc;
 using RaidAutopilot.Core.Run;
 using RaidAutopilot.Windows;
-using RaidAutopilot.Windows.Shell;
+using RaidAutopilot.Windows.Pages;
 
 namespace RaidAutopilot;
 
@@ -18,7 +22,6 @@ public sealed class Plugin : IDalamudPlugin
 {
     public const string DisplayName = "Raid Autopilot";
     public const string InternalName = "RaidAutopilot";
-    public const string RepoUrl = "https://github.com/Sojiroh/FFXIV-RaidAutopilot";
 
     private const string PrimaryCommand = "/ra";
     private const string AliasCommand = "/raidautopilot";
@@ -35,24 +38,51 @@ public sealed class Plugin : IDalamudPlugin
 
     private readonly WindowSystem windows = new(InternalName);
     private readonly AppWindow appWindow;
+    private readonly AppPage runPage;
+    private readonly AppPage settingsPage;
+    private readonly AppPage logPage;
+    private readonly AppPage aboutPage;
+    private readonly CommandInfo commandInfo;
 
     public Plugin()
     {
         ECommonsMain.Init(PluginInterface, this);
 
         Cfg = PluginInterface.GetPluginConfig() as Configuration ?? new Configuration();
+        AutopilotApp.Initialize(PluginInterface, Cfg, "RA", static () => DutyCatalog.Duties.Select(static duty => duty.Name));
         Backend = new BossModBackend();
         Wrath = new WrathRotation();
         Navigator = new Navigator();
         Controller = new RunController(Cfg, Backend, Wrath, Navigator);
 
-        Fonts.Initialize(PluginInterface.UiBuilder, PluginInterface.AssemblyLocation.DirectoryName ?? string.Empty);
-        appWindow = new AppWindow(this);
+        var run = new RunPage();
+        var settings = new SettingsPage();
+        runPage = new AppPage(L.Nav.Run, FontAwesomeIcon.Play, () => run.Draw(this));
+        settingsPage = new AppPage(L.Nav.Settings, FontAwesomeIcon.SlidersH, () => settings.Draw(this))
+        {
+            Badge = () => Backend.Available && Navigator.Available ? null : Styling.AccentRose,
+        };
+        logPage = LogPage.Create(static () => PlayerInfo.Self?.ClassJob.Value.Abbreviation.ExtractText());
+        aboutPage = AboutPage.Create(new AboutInfo
+        {
+            Commands =
+            [
+                (PrimaryCommand, L.Command.Open),
+                ($"{PrimaryCommand} start", L.Command.Start),
+                ($"{PrimaryCommand} stop", L.Command.Stop),
+                ($"{PrimaryCommand} status", L.Command.Status),
+                ($"{PrimaryCommand} settings, {PrimaryCommand} log, {PrimaryCommand} about", L.Command.Pages),
+                ($"{PrimaryCommand} reset", L.Command.Reset),
+            ],
+            Notes = [L.About.RealPeople],
+        });
+        appWindow = new AppWindow([runPage, settingsPage, logPage, aboutPage], new RunDriver(this));
         windows.AddWindow(appWindow);
 
-        var command = new CommandInfo(OnCommand) { HelpMessage = $"Open {DisplayName}. Also: {PrimaryCommand} start, stop, status, settings, log, about, reset." };
-        CommandManager.AddHandler(PrimaryCommand, command);
-        CommandManager.AddHandler(AliasCommand, command);
+        commandInfo = new CommandInfo(OnCommand) { HelpMessage = Loc.T(L.Plugin.CommandHelp) };
+        CommandManager.AddHandler(PrimaryCommand, commandInfo);
+        CommandManager.AddHandler(AliasCommand, commandInfo);
+        Loc.Changed += OnLanguageChanged;
 
         PluginInterface.UiBuilder.Draw += windows.Draw;
         PluginInterface.UiBuilder.OpenMainUi += ToggleRun;
@@ -61,12 +91,12 @@ public sealed class Plugin : IDalamudPlugin
 
     public void Dispose()
     {
+        Loc.Changed -= OnLanguageChanged;
         PluginInterface.UiBuilder.Draw -= windows.Draw;
         PluginInterface.UiBuilder.OpenMainUi -= ToggleRun;
         PluginInterface.UiBuilder.OpenConfigUi -= ToggleSettings;
         windows.RemoveAllWindows();
-        Fonts.Dispose();
-        Cfg.Save();
+        AutopilotApp.Dispose();
 
         CommandManager.RemoveHandler(PrimaryCommand);
         CommandManager.RemoveHandler(AliasCommand);
@@ -81,23 +111,25 @@ public sealed class Plugin : IDalamudPlugin
         {
             case "start":
                 Controller.Start();
-                Say(Controller.Running ? "Run started." : $"Cannot start: {Controller.Status}.");
+                Say(Controller.Running ? Loc.T(L.Plugin.RunStarted) : Loc.T(L.Plugin.CannotStart, Controller.Status));
                 break;
             case "stop":
-                Say(Controller.Running ? "Run stopped." : "No run in progress.");
-                Controller.Stop("Stopped by you");
+                Say(Loc.T(Controller.Running ? L.Plugin.RunStopped : L.Plugin.NoRun));
+                Controller.Stop(L.Stop.ByYou);
                 break;
             case "status":
-                Say(Controller.Running ? $"{Controller.Status} ({Controller.RunsCompleted} duties cleared)." : $"Idle: {Controller.StartBlocker() ?? "ready"}.");
+                Say(Controller.Running ? Loc.Plural(L.Plugin.Status, Controller.RunsCompleted, Controller.Status)
+                    : Controller.StartBlocker() is { } blocker ? Loc.T(L.Plugin.Idle, blocker.Shown)
+                    : Loc.T(L.Plugin.IdleReady));
                 break;
             case "settings" or "config":
                 ToggleSettings();
                 break;
             case "log":
-                appWindow.TogglePage(AppWindow.Page.Log);
+                appWindow.TogglePage(logPage);
                 break;
             case "about":
-                appWindow.TogglePage(AppWindow.Page.About);
+                appWindow.TogglePage(aboutPage);
                 break;
             case "reset":
                 appWindow.ResetPlacement();
@@ -108,9 +140,11 @@ public sealed class Plugin : IDalamudPlugin
         }
     }
 
-    private void ToggleRun() => appWindow.TogglePage(AppWindow.Page.Run);
+    private void OnLanguageChanged() => commandInfo.HelpMessage = Loc.T(L.Plugin.CommandHelp);
 
-    private void ToggleSettings() => appWindow.TogglePage(AppWindow.Page.Settings);
+    private void ToggleRun() => appWindow.TogglePage(runPage);
+
+    private void ToggleSettings() => appWindow.TogglePage(settingsPage);
 
     private static void Say(string text) => Svc.Chat.Print($"{RunLog.Prefix} {text}");
 }

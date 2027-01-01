@@ -10,7 +10,7 @@
   -->
 
   <PropertyGroup Label="Identity">
-    <Version>0.1.0.0</Version>
+    <Version>0.2.0.0</Version>
     <Authors>Sojiroh</Authors>
     <Copyright>Copyright (c) Sojiroh; interface (c) XeldarAlz</Copyright>
     <PackageProjectUrl>https://github.com/Sojiroh/FFXIV-RaidAutopilot</PackageProjectUrl>

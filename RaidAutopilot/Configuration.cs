@@ -1,4 +1,3 @@
-using Dalamud.Configuration;
 using RaidAutopilot.Core.Combat;
 using RaidAutopilot.Core.Game;
 using RaidAutopilot.Core.Run;
@@ -7,10 +6,8 @@ using System.Runtime.InteropServices;
 namespace RaidAutopilot;
 
 [Serializable]
-public sealed class Configuration : IPluginConfiguration
+public sealed class Configuration : AppConfiguration
 {
-    public int Version { get; set; }
-
     public bool DailyRoulette { get; set; } = true;
     public bool WeeklyTokens { get; set; } = true;
     public bool Tomestones { get; set; }
@@ -46,7 +43,6 @@ public sealed class Configuration : IPluginConfiguration
     public int LeaveMinSeconds { get; set; } = 3;
     public int LeaveMaxSeconds { get; set; } = 9;
     public bool WithdrawOnStop { get; set; } = true;
-    public bool DragWindowFromAnywhere { get; set; }
 
     public Dictionary<ulong, WeekRecord> Weeks { get; set; } = [];
 
@@ -54,25 +50,4 @@ public sealed class Configuration : IPluginConfiguration
         SpecificDuty, ChosenDuties(), SpecificRuns, MaxRunsPerTokenDuty);
 
     public DutySet ChosenDuties() => DutySet.Of(CollectionsMarshal.AsSpan(SpecificDutyIds));
-
-    public void Save()
-    {
-        saveAt = null;
-        Plugin.PluginInterface.SavePluginConfig(this);
-    }
-
-    // A dragged slider changes every frame; this writes the file once the dragging has settled.
-    public void SaveSoon() => saveAt = Environment.TickCount64 + SaveDelayMs;
-
-    public void Flush()
-    {
-        if (saveAt is { } at && Environment.TickCount64 >= at)
-        {
-            Save();
-        }
-    }
-
-    private const int SaveDelayMs = 400;
-
-    private long? saveAt;
 }

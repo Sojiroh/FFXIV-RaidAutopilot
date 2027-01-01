@@ -23,4 +23,10 @@
     <Compile Include="../RaidAutopilot/Core/Combat/PresetComposer.cs" Link="Source/PresetComposer.cs" />
     <Compile Include="../RaidAutopilot/Core/Game/LootPolicy.cs" Link="Source/LootPolicy.cs" />
   </ItemGroup>
+  <!-- The string tables and the code that reads the language files, checked against every language. -->
+  <ItemGroup>
+    <Compile Include="../RaidAutopilot/Core/Localization/L.cs" Link="Source/L.cs" />
+    <Compile Include="../AutopilotUI/AutopilotUI/Localization/*.cs" Link="Source/AutopilotUI/%(Filename)%(Extension)" />
+    <Using Include="AutopilotUI" />
+  </ItemGroup>
 </Project>

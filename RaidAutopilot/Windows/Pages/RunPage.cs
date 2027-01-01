@@ -1,7 +1,8 @@
 using RaidAutopilot.Core.Duties;
 using RaidAutopilot.Core.Game;
 using RaidAutopilot.Core.Run;
-using RaidAutopilot.Windows.Components;
+using AutopilotUI.Components;
+using AutopilotUI.Shell;
 using RaidAutopilot.Windows.Sections;
 using Dalamud.Bindings.ImGui;
 using Dalamud.Interface;
@@ -17,14 +18,14 @@ internal sealed class RunPage
     private const float PadX = 18f;
     private const float RemoveButton = 26f;
 
-    private static readonly string[] tomestoneSources = ["Normal Raids roulette", "A duty of my choice"];
+    private static readonly LocLabels tomestoneSources = new(L.Run.SourceRoulette, L.Run.SourceDuty);
 
     // What the page says about the character, read from the game twice a second instead of every frame.
     private long refreshedAt;
     private bool characterReady;
     private string playingAs = string.Empty;
     private string rouletteNote = string.Empty;
-    private string tierLabel = "Weekly clear";
+    private string tierLabel = string.Empty;
     private string tierNote = string.Empty;
     private string tomestoneNote = string.Empty;
     private string tomestoneTile = "–";
@@ -66,11 +67,11 @@ internal sealed class RunPage
             return;
         }
 
-        playingAs = $"Playing as {PlayerInfo.Role} · item level {PlayerInfo.ItemLevel}";
-        rouletteNote = DutyFinder.RouletteDoneToday() ? "Bonus claimed today." : "Today's bonus is still available.";
+        playingAs = Loc.T(L.Run.PlayingAs, RunStatus.RoleName(PlayerInfo.Role), PlayerInfo.ItemLevel);
+        rouletteNote = Loc.T(DutyFinder.RouletteDoneToday() ? L.Run.BonusClaimed : L.Run.BonusAvailable);
 
         var (earned, cap) = PlayerInfo.WeeklyTomestones();
-        tomestoneNote = cap > 0 ? $"{earned} / {cap} this week." : "There is no capped tomestone right now.";
+        tomestoneNote = cap > 0 ? Loc.T(L.Run.TomestonesThisWeek, earned, cap) : Loc.T(L.Run.NoCappedTomestone);
         tomestoneTile = cap > 0 ? $"{earned} / {cap}" : "–";
 
         chosenDuties.Clear();
@@ -78,24 +79,25 @@ internal sealed class RunPage
         {
             if (DutyCatalog.ById(id) is { } duty)
             {
-                chosenDuties.Add((id, PlayerInfo.CannotEnter(duty) is { } locked ? $"{duty.Name} ({locked.ToLowerInvariant()})" : duty.Name));
+                chosenDuties.Add((id, PlayerInfo.CannotEnter(duty) is { } locked ? $"{duty.Name} ({locked.Shown})" : duty.Name));
             }
         }
 
         if (RaidTiers.Newest(DutyCatalog.Tiers) is not { } tier)
         {
+            tierLabel = Loc.T(L.Goal.WeeklyClear);
             return;
         }
 
         var done = WeeklyLedger.Done(Plugin.Cfg.Weeks, PlayerInfo.CharacterId, DateTime.UtcNow);
         var shared = RaidTiers.SharedName(tier.Duties.Select(duty => duty.Name).ToList());
-        tierLabel = $"Weekly clear: {tier.Name}";
+        tierLabel = Loc.T(L.Run.WeeklyClearTier, tier.Name);
         tierNote = string.Join(" · ", tier.Duties.Select(duty =>
         {
             var name = duty.Name.StartsWith(shared, StringComparison.Ordinal) && duty.Name.Length > shared.Length
                 ? duty.Name[shared.Length..].Trim()
                 : duty.Name;
-            var state = done.Contains(duty.Id) ? "done" : PlayerInfo.CannotEnter(duty)?.ToLowerInvariant() ?? "to do";
+            var state = done.Contains(duty.Id) ? Loc.T(L.Run.FightDone) : PlayerInfo.CannotEnter(duty)?.Shown ?? Loc.T(L.Run.FightToDo);
             return $"{name} {state}";
         }));
         anyFightDone = done.Count > 0;
@@ -104,18 +106,18 @@ internal sealed class RunPage
     private void DrawIdle(Plugin plugin)
     {
         var info = RunStatus.Resolve(plugin);
-        PageHeader.Draw($"{info.Title}.", info.Detail, info.Kind == RunStatus.Kind.Ready ? null : info.AccentSoft);
+        PageHeader.Draw($"{info.Title}.", info.Detail, info.Kind == StatusKind.Ready ? null : info.AccentSoft);
 
         if (!characterReady)
         {
-            SettingsGroup.Footnote("Log in to a character to pick goals.");
+            SettingsGroup.Footnote(Loc.T(L.Run.LogIn));
             return;
         }
 
         using (Fonts.PushCaption())
         {
             var last = plugin.Controller.LastStop;
-            TextDraw.Hint(last == null ? playingAs : $"{playingAs} · Last run: {last}");
+            TextDraw.Hint(last == null ? playingAs : Loc.T(L.Run.LastRun, playingAs, last));
         }
 
         Styling.VSpace(10f);
@@ -126,47 +128,47 @@ internal sealed class RunPage
     private void DrawGoals()
     {
         var config = Plugin.Cfg;
-        using var group = SettingsGroup.Begin("Goals, top to bottom");
+        using var group = SettingsGroup.Begin(Loc.T(L.Run.Goals));
 
-        SettingsRow.Draw("Daily Normal Raids roulette", "Runs the roulette until today's bonus is claimed.", SettingsControls.ToggleWidth,
-            static () => SettingsControls.DrawToggle(Plugin.Cfg, static () => Plugin.Cfg.DailyRoulette, static value => Plugin.Cfg.DailyRoulette = value, "##ra_goal_roulette"),
+        SettingsRow.Draw(Loc.T(L.Run.RouletteGoal), Loc.T(L.Run.RouletteDetail), SettingsControls.ToggleWidth,
+            static () => SettingsControls.DrawToggle(static () => Plugin.Cfg.DailyRoulette, static value => Plugin.Cfg.DailyRoulette = value, "##ra_goal_roulette"),
             SettingsRow.ToggleHeight);
         SettingsRow.Caption(rouletteNote);
 
-        SettingsRow.Draw(tierLabel, "Clears each fight of the newest tier once a week.", SettingsControls.ToggleWidth,
-            static () => SettingsControls.DrawToggle(Plugin.Cfg, static () => Plugin.Cfg.WeeklyTokens, static value => Plugin.Cfg.WeeklyTokens = value, "##ra_goal_weekly"),
+        SettingsRow.Draw(tierLabel, Loc.T(L.Run.WeeklyDetail), SettingsControls.ToggleWidth,
+            static () => SettingsControls.DrawToggle(static () => Plugin.Cfg.WeeklyTokens, static value => Plugin.Cfg.WeeklyTokens = value, "##ra_goal_weekly"),
             SettingsRow.ToggleHeight);
         SettingsRow.Caption(tierNote);
-        if (anyFightDone && PillButton.Draw("##ra_forget_week", "Forget this week's marks", Styling.AccentAmber, PillButton.Emphasis.Ghost, FontAwesomeIcon.Undo)
+        if (anyFightDone && PillButton.Draw("##ra_forget_week", Loc.T(L.Run.ForgetWeek), Styling.AccentAmber, PillButton.Emphasis.Ghost, FontAwesomeIcon.Undo)
             && WeeklyLedger.Forget(config.Weeks, PlayerInfo.CharacterId))
         {
             config.Save();
             refreshedAt = 0;
         }
 
-        SettingsRow.Draw("Tomestones up to the weekly cap", "Keeps queueing until this week's capped tomestones are all earned.", SettingsControls.ToggleWidth,
-            static () => SettingsControls.DrawToggle(Plugin.Cfg, static () => Plugin.Cfg.Tomestones, static value => Plugin.Cfg.Tomestones = value, "##ra_goal_tomestones"),
+        SettingsRow.Draw(Loc.T(L.Run.TomestoneGoal), Loc.T(L.Run.TomestoneDetail), SettingsControls.ToggleWidth,
+            static () => SettingsControls.DrawToggle(static () => Plugin.Cfg.Tomestones, static value => Plugin.Cfg.Tomestones = value, "##ra_goal_tomestones"),
             SettingsRow.ToggleHeight);
         SettingsRow.Caption(tomestoneNote);
         if (config.Tomestones)
         {
-            SettingsRow.Draw("Earn them from", null, SettingsControls.RowComboWidth,
-                static () => SettingsControls.DrawChoice(Plugin.Cfg, "##ra_tomestone_source", tomestoneSources,
+            SettingsRow.Draw(Loc.T(L.Run.EarnFrom), null, SettingsControls.RowComboWidth,
+                static () => SettingsControls.DrawChoice("##ra_tomestone_source", tomestoneSources.Current,
                     static () => (int)Plugin.Cfg.TomestoneSource, static value => Plugin.Cfg.TomestoneSource = (TomestoneSource)value));
             if (config.TomestoneSource == TomestoneSource.Duty)
             {
-                SettingsRow.Draw("Tomestone duty", null, SettingsControls.DutyComboWidth,
+                SettingsRow.Draw(Loc.T(L.Run.TomestoneDuty), null, DutyPicker.ComboWidth,
                     static () => DutyPicker.Draw("##ra_tomestone_duty", static () => Plugin.Cfg.TomestoneDutyId, static value => Plugin.Cfg.TomestoneDutyId = value));
             }
         }
 
-        SettingsRow.Draw("Duties of my choice", "Registers for up to five duties together and runs whichever pops, after the goals above.", SettingsControls.ToggleWidth,
-            static () => SettingsControls.DrawToggle(Plugin.Cfg, static () => Plugin.Cfg.SpecificDuty, static value => Plugin.Cfg.SpecificDuty = value, "##ra_goal_duty"),
+        SettingsRow.Draw(Loc.T(L.Run.ChosenGoal), Loc.T(L.Run.ChosenDetail), SettingsControls.ToggleWidth,
+            static () => SettingsControls.DrawToggle(static () => Plugin.Cfg.SpecificDuty, static value => Plugin.Cfg.SpecificDuty = value, "##ra_goal_duty"),
             SettingsRow.ToggleHeight);
         if (config.SpecificDuty)
         {
             DrawChosenDuties(config);
-            SettingsRow.Draw("Runs", "Counts every duty cleared for this goal. 0 keeps going until you stop it.", Stepper.DefaultWidth, static () =>
+            SettingsRow.Draw(Loc.T(L.Run.Runs), Loc.T(L.Run.RunsDetail), Stepper.DefaultWidth, static () =>
             {
                 var runs = Plugin.Cfg.SpecificRuns;
                 if (Stepper.Draw("##ra_specific_runs", ref runs, 1, 0, 999, "%d"))
@@ -187,7 +189,7 @@ internal sealed class RunPage
             SettingsRow.Draw(label, null, RemoveButton, static () =>
             {
                 ImGui.PushID((int)rowDuty);
-                if (IconButton.Draw(FontAwesomeIcon.Times, "##ra_remove_duty", RemoveButton * ImGuiHelpers.GlobalScale, Styling.AccentRose, "Remove"))
+                if (IconButton.Draw(FontAwesomeIcon.Times, "##ra_remove_duty", RemoveButton * ImGuiHelpers.GlobalScale, Styling.AccentRose, Loc.T(L.Run.Remove)))
                 {
                     removedDuty = rowDuty;
                 }
@@ -204,11 +206,11 @@ internal sealed class RunPage
 
         if (config.SpecificDutyIds.Count >= DutySet.Capacity)
         {
-            SettingsRow.Note("Five duties is as many as the Duty Finder takes at once.");
+            SettingsRow.Note(Loc.T(L.Run.FiveDuties));
             return;
         }
 
-        SettingsRow.Draw(chosenDuties.Count == 0 ? "Duty" : "Another duty", null, SettingsControls.DutyComboWidth, static () =>
+        SettingsRow.Draw(Loc.T(chosenDuties.Count == 0 ? L.Run.Duty : L.Run.AnotherDuty), null, DutyPicker.ComboWidth, static () =>
         {
             var picked = DutyPicker.DrawAdd("##ra_add_duty");
             if (picked != 0 && !Plugin.Cfg.SpecificDutyIds.Contains(picked))
@@ -228,9 +230,9 @@ internal sealed class RunPage
     // Outside the goals because it stays live during a run, chest on screen included.
     private static void DrawLoot()
     {
-        using var group = SettingsGroup.Begin("Loot");
-        SettingsRow.Draw("Skip the loot", "Leaves as soon as the fight ends. Whatever the chest held is forfeited.", SettingsControls.ToggleWidth,
-            static () => SettingsControls.DrawToggle(Plugin.Cfg, static () => Plugin.Cfg.SkipLoot, static value => Plugin.Cfg.SkipLoot = value, "##ra_skip_loot"),
+        using var group = SettingsGroup.Begin(Loc.T(L.Run.Loot));
+        SettingsRow.Draw(Loc.T(L.Run.SkipLoot), Loc.T(L.Run.SkipLootDetail), SettingsControls.ToggleWidth,
+            static () => SettingsControls.DrawToggle(static () => Plugin.Cfg.SkipLoot, static value => Plugin.Cfg.SkipLoot = value, "##ra_skip_loot"),
             SettingsRow.ToggleHeight);
     }
 
@@ -260,7 +262,7 @@ internal sealed class RunPage
         Paint.Dot(dl, new Vector2(origin.X + radius + 3f * scale, midY), radius,
             Styling.PulseColor(accent, accentSoft, Styling.PulseMedium));
 
-        const string status = "Running";
+        var status = Loc.T(L.Run.Running);
         var statusSize = TextDraw.SmallCapsSize(status);
         TextDraw.SmallCaps(status, new Vector2(origin.X + radius * 2f + 12f * scale, midY - statusSize.Y * 0.5f), Styling.TextSecondary);
 
@@ -297,7 +299,7 @@ internal sealed class RunPage
         var thickness = 6f * scale;
         ProgressRing.Track(ringCenter, ringRadius, thickness, Styling.WithAlpha(Styling.BorderDim, 0.7f));
         ProgressRing.Sweep(ringCenter, ringRadius, thickness, accentSoft, Styling.PulseOrbit, MathF.PI * 0.6f, 1f);
-        ProgressRing.CenterValue(ringCenter, controller.RunsCompleted.ToString(), "cleared", Styling.TextStrong, accentSoft);
+        ProgressRing.CenterValue(ringCenter, controller.RunsCompleted.ToString(), Loc.T(L.Run.ClearedRing), Styling.TextStrong, accentSoft);
 
         var columnX = ringCenter.X + ringRadius + 20f * scale;
         var columnRight = end.X - padX;
@@ -322,7 +324,7 @@ internal sealed class RunPage
             TextDraw.At(TextDraw.Truncate(controller.Status, columnWidth * 0.6f), new Vector2(columnX, y), Styling.TextDim);
             if (controller.StopAfterDuty)
             {
-                TextDraw.Right("stopping after this duty", columnRight, y, Styling.WithAlpha(Styling.AccentMintSoft, 0.9f));
+                TextDraw.Right(Loc.T(L.Run.StoppingAfterDuty), columnRight, y, Styling.WithAlpha(Styling.AccentMintSoft, 0.9f));
             }
         }
 
@@ -338,15 +340,15 @@ internal sealed class RunPage
 
         if (controller.Target is not { } target)
         {
-            return "Working";
+            return Loc.T(L.Run.Working);
         }
 
         if (target.IsRoulette)
         {
-            return "Normal Raids roulette";
+            return Loc.T(L.Run.SourceRoulette);
         }
 
-        return target.Duties.Count == 1 ? DutyCatalog.ById(target.Duties[0])?.Name ?? "Working" : $"Any of {target.Duties.Count} duties";
+        return target.Duties.Count == 1 ? DutyCatalog.ById(target.Duties[0])?.Name ?? Loc.T(L.Run.Working) : Loc.T(L.Run.AnyOf, target.Duties.Count);
     }
 
     private static float DrawPhaseChip(float x, float y, string text, Vector4 accent, Vector4 accentSoft)
@@ -378,12 +380,12 @@ internal sealed class RunPage
         var elapsed = controller.Elapsed;
         var perHour = elapsed.TotalHours > 0 ? controller.RunsCompleted / elapsed.TotalHours : 0;
 
-        StatTile.Draw("Cleared", controller.RunsCompleted.ToString(), null, Styling.AccentBlue, tileWidth);
+        StatTile.Draw(Loc.T(L.Run.TileCleared), controller.RunsCompleted.ToString(), null, Styling.AccentBlue, tileWidth);
         ImGui.SameLine(0, gap);
-        StatTile.Draw("Per hour", controller.RunsCompleted > 0 ? perHour.ToString("F1") : "–", null, Styling.AccentMint, tileWidth);
+        StatTile.Draw(Loc.T(L.Run.TilePerHour), controller.RunsCompleted > 0 ? perHour.ToString("F1", Loc.Culture) : "–", null, Styling.AccentMint, tileWidth);
         ImGui.SameLine(0, gap);
-        StatTile.Draw("Tomestones", tomestoneTile, null, Styling.AccentAmber, tileWidth);
+        StatTile.Draw(Loc.T(L.Goal.Tomestones), tomestoneTile, null, Styling.AccentAmber, tileWidth);
         ImGui.SameLine(0, gap);
-        StatTile.Draw("Elapsed", Formatting.Elapsed(elapsed), null, Styling.AccentArc, tileWidth);
+        StatTile.Draw(Loc.T(L.Run.TileElapsed), Formatting.Elapsed(elapsed), null, Styling.AccentArc, tileWidth);
     }
 }

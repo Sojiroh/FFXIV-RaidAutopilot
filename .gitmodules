@@ -1,3 +1,6 @@
 [submodule "ECommons"]
 	path = ECommons
 	url = https://github.com/NightmareXIV/ECommons.git
+[submodule "AutopilotUI"]
+	path = AutopilotUI
+	url = https://github.com/Sojiroh/FFXIV-AutopilotUI.git

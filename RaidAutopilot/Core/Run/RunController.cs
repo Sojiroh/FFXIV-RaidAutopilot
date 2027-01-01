@@ -101,7 +101,8 @@ internal sealed class RunController : IDisposable
     public bool Running { get; private set; }
     public bool StopAfterDuty { get; set; }
     public RunPhase Phase { get; private set; }
-    public string Status { get; private set; } = "Idle";
+    // One line on what the run is doing, or on why it is not running, in the window's language.
+    public string Status { get; private set; } = string.Empty;
     public QueueTarget? Target { get; private set; }
     public RaidDuty? Duty { get; private set; }
     public int RunsCompleted { get; private set; }
@@ -116,44 +117,44 @@ internal sealed class RunController : IDisposable
         Svc.DutyState.DutyCompleted -= OnDutyCompleted;
         if (Running)
         {
-            Stop("Plugin unloaded", withdraw: false);
+            Stop(L.Stop.Unloaded, withdraw: false);
         }
     }
 
     // Null when a run can start.
-    public string? StartBlocker()
+    public LocText? StartBlocker()
     {
         if (!backend.Available)
         {
-            return $"{backend.Name} is not installed or not loaded";
+            return new LocText(L.Blocker.NotInstalled, backend.Name);
         }
 
         if (WantsWrath && !wrath.Available)
         {
-            return $"{wrath.Name} is not installed or not loaded";
+            return new LocText(L.Blocker.NotInstalled, wrath.Name);
         }
 
         if (!navigator.Available)
         {
-            return "MappingTheRealm is not installed or not loaded";
+            return new LocText(L.Blocker.NotInstalled, Navigator.Name);
         }
 
         if (!PlayerInfo.Ready)
         {
-            return "Character not loaded";
+            return L.Blocker.CharacterNotLoaded;
         }
 
         if (PlayerInfo.Role == RaidRole.None)
         {
-            return "Switch to a combat job first";
+            return L.Blocker.NeedCombatJob;
         }
 
         if (config is { DailyRoulette: false, WeeklyTokens: false, Tomestones: false, SpecificDuty: false })
         {
-            return "Pick at least one goal";
+            return L.Blocker.NoGoal;
         }
 
-        return DutyFinder.InDuty && DutyCatalog.ByTerritory(Svc.ClientState.TerritoryType) == null ? "This duty is not a normal raid" : null;
+        return DutyFinder.InDuty && DutyCatalog.ByTerritory(Svc.ClientState.TerritoryType) == null ? L.Blocker.NotNormalRaid : null;
     }
 
     public void Start()
@@ -165,21 +166,21 @@ internal sealed class RunController : IDisposable
 
         if (StartBlocker() is { } blocker)
         {
-            RunLog.Warning($"Cannot start: {blocker}.");
-            Status = blocker;
+            RunLog.Warning($"Cannot start: {blocker.English}.");
+            Status = blocker.Shown;
             return;
         }
 
         wrathPlays = WantsWrath;
         if (!backend.Prepare(config.RaiseMode, wrathPlays ? PlayerInfo.Style : null))
         {
-            Status = $"{backend.Name} could not be prepared";
+            Status = Loc.T(L.Status.NotPrepared, backend.Name);
             return;
         }
 
         if (wrathPlays && !wrath.Prepare(config.RaiseMode))
         {
-            Status = $"{wrath.Name} did not hand over its auto-rotation";
+            Status = Loc.T(L.Status.NoHandover, wrath.Name);
             return;
         }
 
@@ -200,7 +201,7 @@ internal sealed class RunController : IDisposable
 
     private bool WantsWrath => config.Rotation == RotationSource.Wrath && PlayerInfo.Style != null;
 
-    public void Stop(string reason, bool withdraw = true)
+    public void Stop(LocText reason, bool withdraw = true)
     {
         if (!Running)
         {
@@ -217,10 +218,10 @@ internal sealed class RunController : IDisposable
         }
 
         Phase = RunPhase.Idle;
-        Status = reason;
-        LastStop = reason;
+        Status = reason.Shown;
+        LastStop = Status;
         Target = null;
-        RunLog.Info($"Run stopped: {reason}. Duties completed: {RunsCompleted}.");
+        RunLog.Info($"Run stopped: {reason.English}. Duties completed: {RunsCompleted}.");
     }
 
     private void OnDutyCompleted(IDutyStateEventArgs args) => dutyCompleted = true;
@@ -245,7 +246,7 @@ internal sealed class RunController : IDisposable
         catch (Exception exception)
         {
             RunLog.Error(exception, "The run hit an unexpected error");
-            Stop("Stopped after an unexpected error (see the log)");
+            Stop(L.Stop.Error);
         }
     }
 
@@ -298,31 +299,31 @@ internal sealed class RunController : IDisposable
     {
         if (StopAfterDuty)
         {
-            Stop("Stopped after the duty, as asked");
+            Stop(L.Stop.AfterDuty);
             return;
         }
 
         if (now < planAt)
         {
-            Status = $"Next queue in {(planAt - now + 999) / 1000}s";
+            Status = Loc.T(L.Status.NextQueue, (planAt - now + 999) / 1000);
             return;
         }
 
         if (config.WeeklyTokens && tokenWatch != null)
         {
-            Status = "Waiting for the chest to pay out";
+            Status = Loc.T(L.Status.ChestPayout);
             return;
         }
 
         if (DutyFinder.PenaltyMinutes() is > 0 and var penalty)
         {
-            Stop($"Duty Finder penalty, {penalty} min left");
+            Stop(new LocText(L.Stop.Penalty, penalty));
             return;
         }
 
         if (PlayerInfo.Role == RaidRole.None)
         {
-            Stop("Not on a combat job any more");
+            Stop(L.Stop.NotCombatJob);
             return;
         }
 
@@ -331,7 +332,7 @@ internal sealed class RunController : IDisposable
             var target = RunPlanner.Next(config.Plan(), ReadPlanState());
             if (target is not { } next)
             {
-                Stop(blocked.Count > 0 ? "Nothing left that can be queued for" : "All goals met");
+                Stop(blocked.Count > 0 ? L.Stop.NothingLeft : L.Stop.AllGoalsMet);
                 return;
             }
 
@@ -365,7 +366,7 @@ internal sealed class RunController : IDisposable
 
             if (PlayerInfo.CannotEnter(duty) is { } reason)
             {
-                RunLog.Warning($"Leaving out {duty.Name}: {reason.ToLowerInvariant()}.");
+                RunLog.Warning($"Leaving out {duty.Name}: {reason.English}.");
                 continue;
             }
 
@@ -409,7 +410,7 @@ internal sealed class RunController : IDisposable
                     attempts.Sent(now);
                 }
 
-                Status = $"Registering for {Describe(target)}";
+                Status = Loc.T(L.Status.Registering, Describe(target));
                 break;
             case QueueStep.GiveUp:
                 RunLog.Warning($"The Duty Finder would not register for {Names(target.Duties)}; skipping it for this run.");
@@ -417,7 +418,7 @@ internal sealed class RunController : IDisposable
                 Phase = RunPhase.Planning;
                 break;
             default:
-                Status = $"Registering for {Describe(target)}";
+                Status = Loc.T(L.Status.Registering, Describe(target));
                 break;
         }
     }
@@ -435,13 +436,13 @@ internal sealed class RunController : IDisposable
         if (!DutyFinder.PopVisible)
         {
             commenceAt = null;
-            Status = $"In queue for {Describe(Target!.Value)}";
+            Status = Loc.T(L.Status.InQueue, Describe(Target!.Value));
             return;
         }
 
         // A person takes a moment to notice the pop.
         commenceAt ??= now + random.Next(1_500, 4_000);
-        Status = "Duty ready";
+        Status = Loc.T(L.Status.DutyReady);
         if (now >= commenceAt && DutyFinder.Commence())
         {
             commenceAt = now + 3_000;
@@ -453,7 +454,7 @@ internal sealed class RunController : IDisposable
         Duty = DutyCatalog.ByTerritory(Svc.ClientState.TerritoryType);
         if (Duty == null)
         {
-            Stop("This duty is not a normal raid");
+            Stop(L.Blocker.NotNormalRaid);
             return;
         }
 
@@ -531,7 +532,7 @@ internal sealed class RunController : IDisposable
 
         if (PlayerInfo.InCutscene)
         {
-            Status = "Cutscene";
+            Status = Loc.T(L.Status.Cutscene);
             return;
         }
 
@@ -546,7 +547,7 @@ internal sealed class RunController : IDisposable
                 RunLog.Info("Accepted a raise.");
             }
 
-            Status = "Dead, waiting for a raise";
+            Status = Loc.T(L.Status.Dead);
             return;
         }
 
@@ -578,7 +579,7 @@ internal sealed class RunController : IDisposable
             lastCombatAt = now;
             if (wrathPlays && wrath.Lost)
             {
-                Stop($"{wrath.Name} took back control of its auto-rotation");
+                Stop(new LocText(L.Stop.WrathTookBack, wrath.Name));
                 return;
             }
 
@@ -592,7 +593,7 @@ internal sealed class RunController : IDisposable
             }
 
             Phase = RunPhase.Fighting;
-            Status = $"Fighting in {Duty!.Name}";
+            Status = Loc.T(L.Status.Fighting, Duty!.Name);
             Regroup(self.Position, party, RegroupFightFrom, RegroupFightTo, now);
             return;
         }
@@ -614,7 +615,7 @@ internal sealed class RunController : IDisposable
 
         if (pulling)
         {
-            Status = "Pulling";
+            Status = Loc.T(L.Status.Pulling);
             if (now - pullWaitSince > PullGiveUpMs)
             {
                 RunLog.Info("The pull did not start a fight; waiting again.");
@@ -626,7 +627,7 @@ internal sealed class RunController : IDisposable
             return;
         }
 
-        Status = "Waiting for the pull";
+        Status = Loc.T(L.Status.WaitingPull);
         Regroup(self.Position, party, RegroupIdleFrom, RegroupIdleTo, now);
         if (ShouldPull(self.Position, party, now))
         {
@@ -810,7 +811,7 @@ internal sealed class RunController : IDisposable
         if (pending.Count > 0 && LootRoller.Available)
         {
             navigator.Stop();
-            Status = "Rolling on the loot";
+            Status = Loc.T(L.Status.RollingLoot);
             if (now < nextRollAt)
             {
                 return;
@@ -835,7 +836,7 @@ internal sealed class RunController : IDisposable
         // A fight can leave more than one coffer, and the party does not always open them all.
         if (now - lootSince <= ChestWaitMs && LootRoller.UnopenedChest() is { } chest)
         {
-            Status = "Opening the chest";
+            Status = Loc.T(L.Status.OpeningChest);
             OpenChest(chest, now);
             return;
         }
@@ -843,20 +844,20 @@ internal sealed class RunController : IDisposable
         // Leaving with a roll still open forfeits it, so loot the player keeps for themselves holds the run here.
         if (entries.Any(entry => entry.AwaitingRoll))
         {
-            Status = "Loot is waiting for your roll";
+            Status = Loc.T(L.Status.LootWaiting);
             return;
         }
 
         if (!lootSeen && now - lootSince <= NoLootWaitMs)
         {
-            Status = "Waiting for the chest";
+            Status = Loc.T(L.Status.WaitingChest);
             return;
         }
 
         rolledAllAt ??= now;
         if (weeklyRollable && entries.Count > 0 && !TokenArrived(weeklyBaseline) && now - rolledAllAt < config.LootSettleSeconds * 1000L)
         {
-            Status = "Waiting for the rolls to finish";
+            Status = Loc.T(L.Status.WaitingRolls);
             return;
         }
 
@@ -956,7 +957,7 @@ internal sealed class RunController : IDisposable
 
     private void Leave(long now)
     {
-        Status = "Leaving the duty";
+        Status = Loc.T(L.Status.Leaving);
         if (!GoodbyeSaid(now) || now < leaveAt || Prompts.ConfirmYesNo() || now < nextLeaveAt)
         {
             return;
@@ -1014,15 +1015,16 @@ internal sealed class RunController : IDisposable
         }
     }
 
+    // For the status line; Names is its counterpart for the log.
     private static string Describe(QueueTarget target)
     {
         if (target.IsRoulette)
         {
-            return RouletteName;
+            return Loc.T(L.Status.Roulette);
         }
 
         var first = DutyCatalog.ById(target.Duties[0])?.Name ?? $"duty {target.Duties[0]}";
-        return target.Duties.Count == 1 ? first : $"{first} and {target.Duties.Count - 1} more";
+        return target.Duties.Count == 1 ? first : Loc.T(L.Status.AndMore, first, target.Duties.Count - 1);
     }
 
     private static string Names(DutySet duties)

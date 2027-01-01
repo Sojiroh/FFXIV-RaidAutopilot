@@ -9,6 +9,8 @@ namespace RaidAutopilot.Core.Ipc;
 // that ends on arrival, on Stop or on failure, and a new one is refused while another is still winding down.
 internal sealed class Navigator
 {
+    public const string Name = "MappingTheRealm";
+
     private const string MoveToGate = "MappingTheRealm.MoveToWithOptions";
     private const string StopGate = "MappingTheRealm.Stop";
     private const string IsPathingGate = "MappingTheRealm.IsPathing";

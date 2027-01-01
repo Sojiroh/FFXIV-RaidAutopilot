@@ -71,6 +71,12 @@ Two helper plugins are required:
 | `/ra settings`, `/ra log`, `/ra about` | Open that page |
 | `/ra reset` | Puts the window back on screen at its default size |
 
+## Languages
+
+The window is available in English, Deutsch, Français, Español, Português (Brasil), Русский, Türkçe, 日本語, and 中文. The plugin picks a language from your Dalamud and game client settings on first launch; change it any time under Settings, Window, Language. Names that come from the game, such as duties and jobs, always follow the game client. The Log page stays in English so that a copied log reads the same for everyone.
+
+Spotted a wrong or awkward translation? Open a [translation issue](https://github.com/Sojiroh/FFXIV-RaidAutopilot/issues/new?template=translation_report.yml) and tell me what it should say instead.
+
 ## Building
 
 ```
