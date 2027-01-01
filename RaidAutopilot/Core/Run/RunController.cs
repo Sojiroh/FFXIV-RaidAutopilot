@@ -257,6 +257,9 @@ internal sealed class RunController : IDisposable
             return;
         }
 
+        // A run with nobody at the keyboard is still a character that is playing.
+        GameActivity.MarkInput();
+
         var inDuty = DutyFinder.InDuty;
         if (inDuty && Phase < RunPhase.Prepull)
         {
